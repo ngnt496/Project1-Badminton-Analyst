@@ -9,7 +9,11 @@ import sys
 from pathlib import Path
 import random
 from typing import Dict, Tuple
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
@@ -338,6 +342,49 @@ def main():
                 "val_loss": val_loss
             }, best_weights_path)
             print(f"  [+] Đã cập nhật trọng số tốt nhất -> {best_weights_path} (F1: {best_f1:.4f})")
+
+        # Lưu lịch sử huấn luyện vào CSV và vẽ biểu đồ tự động
+        history_path = weights_path / "training_history.csv"
+        new_row = pd.DataFrame([{
+            "epoch": epoch,
+            "lr": current_lr,
+            "train_loss": train_loss,
+            "val_loss": val_loss,
+            "precision": precision,
+            "recall": recall,
+            "f1": f1
+        }])
+        if history_path.exists() and epoch > 1:
+            hist_df = pd.read_csv(history_path)
+            hist_df = hist_df[hist_df["epoch"] < epoch]
+            hist_df = pd.concat([hist_df, new_row], ignore_index=True)
+        else:
+            hist_df = new_row
+        hist_df.to_csv(history_path, index=False)
+
+        # Vẽ biểu đồ Loss và Metrics (Precision, Recall, F1)
+        fig, axes = plt.subplots(1, 2, figsize=(12, 4.5))
+        axes[0].plot(hist_df["epoch"], hist_df["train_loss"], marker="o", label="Train Loss")
+        axes[0].plot(hist_df["epoch"], hist_df["val_loss"], marker="s", label="Val Loss")
+        axes[0].set_title("Loss theo Epoch")
+        axes[0].set_xlabel("Epoch")
+        axes[0].set_ylabel("Loss")
+        axes[0].grid(True, linestyle="--", alpha=0.5)
+        axes[0].legend()
+
+        axes[1].plot(hist_df["epoch"], hist_df["precision"], marker="o", label="Precision")
+        axes[1].plot(hist_df["epoch"], hist_df["recall"], marker="^", label="Recall")
+        axes[1].plot(hist_df["epoch"], hist_df["f1"], marker="s", linewidth=2, label="F1-Score")
+        axes[1].set_title("Metrics trên tập Validation")
+        axes[1].set_xlabel("Epoch")
+        axes[1].set_ylabel("Score")
+        axes[1].set_ylim(0, 1.05)
+        axes[1].grid(True, linestyle="--", alpha=0.5)
+        axes[1].legend()
+
+        plt.tight_layout()
+        plt.savefig(weights_path / "training_curves.png", dpi=150)
+        plt.close(fig)
 
     print("\n" + "=" * 65)
     print(" CHẠY THÀNH CÔNG!")
